@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>연구노트 생성기</title>
+<style>
+:root{--bg:#f7f7f5;--card:#ffffff;--text:#1f1f1e;--muted:#6b6a65;--line:#e2e1dc;--accent:#2f6fb0;--ok:#2e7d4f;--warn:#9a6a12;--bad:#b3261e;--chip:#eeede8;--cta-text:#ffffff}
+@media (prefers-color-scheme: dark){:root{--bg:#1d1d1c;--card:#262624;--text:#eceae4;--muted:#a3a19a;--line:#3a3a37;--accent:#7fb2e6;--ok:#7bd19c;--warn:#e6c07b;--bad:#f09a94;--chip:#33332f;--cta-text:#14161c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.6 system-ui,"Malgun Gothic",sans-serif}
+main{max-width:940px;margin:0 auto;padding:22px 16px 48px;display:grid;gap:16px}
+h1{font-size:22px;font-weight:600;margin:0}
+h2{font-size:15px;font-weight:600;margin:0 0 10px}
+.sub{color:var(--muted);font-size:13px;margin-top:4px}
+.tabs{display:flex;gap:6px;border-bottom:1px solid var(--line)}
+.tab{background:none;border:0;border-bottom:2px solid transparent;border-radius:0;padding:8px 14px;color:var(--muted)}
+.tab.on{color:var(--accent);border-bottom-color:var(--accent)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:30px 16px;text-align:center;cursor:pointer;transition:border-color .15s,background .15s}
+.drop.over{border-color:var(--accent);background:var(--chip)}
+.drop strong{font-size:16px;font-weight:600}
+.drop small{display:block;color:var(--muted);margin-top:6px}
+button{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 14px;cursor:pointer}
+button:hover{background:var(--chip)}
+button.primary{border-color:var(--accent);color:var(--accent)}
+button.cta{background:var(--accent);border-color:var(--accent);color:var(--cta-text);font-size:16px;font-weight:600;padding:12px 26px;border-radius:10px;box-shadow:0 0 0 0 transparent}
+button.cta:hover{background:var(--accent);filter:brightness(.92)}
+button.cta:focus-visible{outline:3px solid var(--chip);outline-offset:2px}
+button.danger{color:var(--bad)}
+input,select,textarea{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 10px;width:100%}
+textarea{min-height:120px;resize:vertical}
+label{display:grid;gap:4px;font-size:13px;color:var(--muted)}
+.row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.row:last-child{border-bottom:0}
+.name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.chip{font-size:12px;padding:2px 9px;border-radius:999px;background:var(--chip);color:var(--muted);white-space:nowrap}
+.chip.ok{color:var(--ok)}.chip.warn{color:var(--warn)}.chip.bad{color:var(--bad)}
+.err{color:var(--bad);font-size:13px;flex-basis:100%}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+pre{white-space:pre-wrap;font-size:12.5px;line-height:1.6;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;margin:10px 0 0;max-height:440px;overflow:auto}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.msg{font-size:13px;color:var(--muted)}
+.hidden{display:none!important}
+.stack{display:grid;gap:16px}
+.proj{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;cursor:pointer}
+.proj.on{border-color:var(--accent)}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>연구노트 생성기</h1>
+    <div class="sub">회의록 파일을 모두 끌어다 놓으면, 회의록마다 가장 가까운 과제를 골라 IRIS 연구노트 초안(Word)을 만듭니다. 판정이 애매하면 "확인 필요"로 표시합니다.</div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab on" data-tab="meet" type="button">회의록</button>
+    <button class="tab" data-tab="proj" type="button">과제 관리</button>
+  </nav>
+
+  <!-- 회의록 탭: 과제 목록과 새 과제는 여기에 없다. 회의록마다 판정된 과제를 보여 주고 바꿀 수 있다. -->
+  <section id="tab-meet" class="grid" style="grid-template-columns:1fr">
+    <div class="card hidden" id="noProj">
+      <span class="msg">저장된 과제가 없습니다. 과제 관리 탭에서 과제명과 참여연구자를 먼저 저장하세요.</span>
+    </div>
+
+    <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-color:var(--accent);border-width:2px">
+      <div>
+        <div style="font-size:16px;font-weight:600">연구노트 만들기</div>
+        <div class="msg" id="exportMsg">회의록을 추가한 뒤 누르세요. 노트는 연구노트_출력 폴더에 저장됩니다.</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+        <label style="display:flex;align-items:center;gap:6px;color:var(--text);font-size:14px"><input id="pdfChk" type="checkbox" style="width:auto"> PDF도 함께 만들기 (IRIS 첨부용, 한글 필요)</label>
+        <button id="export" class="cta" type="button">Word 연구노트 만들기</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div id="drop" class="drop" tabindex="0">
+        <strong>회의록 파일을 여기에 끌어다 놓으세요</strong>
+        <small>.hwp · .hwpx · .pdf · .docx · .txt (여러 개 한꺼번에 가능)</small>
+        <div style="margin-top:12px"><button id="pick" type="button">파일 선택</button></div>
+        <input id="file" type="file" multiple accept=".hwp,.hwpx,.pdf,.docx,.txt" hidden>
+      </div>
+      <div class="msg" id="uploadMsg" style="margin-top:8px"></div>
+    </div>
+
+    <div class="card">
+      <div class="bar"><h2 id="listTitle">회의록 0개 → 연구노트 0개</h2><button id="clear" type="button">전체 비우기</button></div>
+      <div id="list"></div>
+      <div id="empty" class="msg">아직 추가된 회의록이 없습니다.</div>
+    </div>
+
+    <div class="card">
+      <h2>공통 설정</h2>
+      <div id="cfg" class="grid"></div>
+      <div class="bar" style="margin-top:12px"><button id="saveCfg" type="button">설정 저장</button><span class="msg" id="cfgMsg"></span></div>
+    </div>
+
+  </section>
+
+  <!-- 과제 관리 탭: 과제 목록, 새 과제 등록, 사용 중인 과제 지정은 여기에서만 한다. -->
+  <section id="tab-proj" class="stack hidden">
+    <div class="card">
+      <div class="bar"><h2>과제 목록</h2><button id="newProj" type="button">새 과제</button></div>
+      <div id="projList"></div>
+      <div class="msg" id="projEmpty">아직 저장된 과제가 없습니다.</div>
+    </div>
+    <div class="card">
+      <h2 id="formTitle">새 과제</h2>
+      <div class="msg" style="margin-bottom:10px">과제번호·연구개발기관·기간·확인자는 IRIS에서 과제를 고르면 자동으로 채워지므로 적지 않습니다.</div>
+      <label>과제명 (IRIS의 연구개발과제명)<input id="p_name"></label>
+      <label style="margin-top:12px">과제 참여연구자 이름 (모두 TTA 소속으로 봅니다. 한 줄에 한 명, 또는 쉼표로 구분)
+        <textarea id="p_people" style="min-height:140px"></textarea>
+      </label>
+      <label style="margin-top:12px">판정용 키워드 (선택, 쉼표로 구분. 과제명에 없는 단어로 회의록을 알아보게 할 때 씁니다)
+        <input id="p_kw">
+      </label>
+      <div class="bar" style="margin-top:12px">
+        <span></span>
+        <span style="display:flex;gap:8px;align-items:center">
+          <span class="msg" id="formMsg"></span>
+          <button id="delProj" class="danger" type="button">삭제</button>
+          <button id="saveProj" class="primary" type="button">저장</button>
+        </span>
+      </div>
+    </div>
+  </section>
+</main>
+<script>
+const CFG_LABELS=[["노트구분","노트구분 (과제노트/개인노트)"],["구성정보","구성정보 (IRIS 드롭다운)"],["키워드","키워드"],["첨부파일","첨부파일"]];
+const EXTS=[".hwp",".hwpx",".pdf",".docx",".txt"];
+let state={notes:[],projects:[],config:{}};
+let pending=[];
+let editingId="";
+const open={pv:new Set(),sup:new Set()};  // 다시 그려도 펼쳐 둔 미리보기/보완 정보는 유지한다
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+function buildCfg(){
+  $("cfg").innerHTML=CFG_LABELS.map(([k,l])=>`<label>${esc(l)}<input data-k="${k}" value="${esc(state.config[k]??"")}" placeholder="미정"></label>`).join("");
+}
+function renderProjects(){
+  $("noProj").classList.toggle("hidden",state.projects.length>0);
+  $("projEmpty").style.display=state.projects.length?"none":"block";
+  $("projList").innerHTML=state.projects.map(p=>{
+    const kw=p.keywords?` · 키워드 ${esc(p.keywords)}`:"";
+    return `<div class="proj ${p.id===editingId?"on":""}" data-pid="${esc(p.id)}"><div style="font-weight:500">${esc(p.name)}</div><div class="msg">참여연구자 ${p.members.length}명: ${esc(p.members.join(", "))}${kw}</div></div>`;
+  }).join("");
+}
+function projSelect(n){
+  const opt=(v,l)=>`<option value="${esc(v)}" ${n.choice===v?"selected":""}>${esc(l)}</option>`;
+  const auto=n.project_name?`자동: ${n.project_name}`:"자동: 정하지 못함";
+  return `<select data-assign="${n.id}" style="width:auto;max-width:100%">${opt("auto",auto)}${state.projects.map(p=>opt(p.id,p.name)).join("")}${opt("none","과제 없음")}</select>`;
+}
+function statusChip(n){
+  if(n.match_status==="확인 필요") return `<span class="chip bad">과제 확인 필요</span>`;
+  if(n.match_status==="자동") return `<span class="chip ok">과제 자동 판정</span>`;
+  if(n.match_status==="직접 선택") return `<span class="chip ok">과제 직접 선택</span>`;
+  return `<span class="chip warn">과제 없음</span>`;
+}
+function renderList(){
+  const notes=state.notes;
+  const ok=notes.filter(n=>!n.error).length;
+  const check=notes.filter(n=>n.match_status==="확인 필요").length;
+  $("listTitle").textContent=`회의록 ${notes.length+pending.length}개 → 연구노트 ${ok}개`+(check?` (과제 확인 필요 ${check}개)`:"");
+  $("empty").style.display=(notes.length||pending.length)?"none":"block";
+  const pendRows=pending.map(n=>`<div class="row"><span class="name">${esc(n)}</span><span class="chip">변환 중</span></div>`).join("");
+  const rows=notes.map((n,i)=>{
+    if(n.error) return `<div class="row"><span class="name">${esc(n.name)}</span><span class="chip bad">실패</span><span class="err">${esc(n.error)}</span><button data-rm="${n.id}" type="button">삭제</button></div>`;
+    const cnt=n.count_note?`<span class="chip warn">참석자 수 확인 필요</span>`:"";
+    const people=n.people_count?`<span class="chip">참여연구자 ${n.members.length}명 · 비참여연구자 ${n.nonmembers.length}명</span>`:`<span class="chip warn">참석자 명단을 읽지 못함</span>`;
+    return `<div class="row"><span class="name">${i+1}. ${esc(n.title)}</span><span class="chip">회의일시 ${esc(n.date)}</span>${people}${cnt}
+      <div style="flex-basis:100%;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${statusChip(n)}${projSelect(n)}<span class="msg" style="flex:1;min-width:200px">${esc(n.match_reason)}</span></div>
+      <div style="flex-basis:100%;display:flex;gap:8px;flex-wrap:wrap"><button data-pv="${n.id}" type="button">미리보기</button><button data-sup="${n.id}" type="button">보완 정보 (${n.supplement_count})</button><button data-rm="${n.id}" type="button">삭제</button></div>
+      <pre data-pvbox="${n.id}" ${open.pv.has(String(n.id))?"":"hidden"} style="flex-basis:100%">${esc(n.text)}</pre><div data-supbox="${n.id}" ${open.sup.has(String(n.id))?"":"hidden"} style="flex-basis:100%"><div class="msg" style="margin-top:6px">한 줄에 한 항목: 항목 | 내용 | 출처 (출처는 회의록 밖 자료를 적을 때 필수)</div><textarea data-suptext="${n.id}" style="min-height:90px;margin-top:6px">${esc(n.supplement_text)}</textarea><div style="margin-top:6px;text-align:right"><button class="primary" data-supsave="${n.id}" type="button">보완 정보 저장</button></div></div></div>`;
+  }).join("");
+  $("list").innerHTML=pendRows+rows;
+}
+function renderAll(){ renderProjects(); renderList(); }
+function applyState(s){
+  state=s;
+  if(!document.querySelector("#cfg input")) buildCfg();
+  renderAll();
+}
+async function refresh(){ applyState(await (await fetch("/api/state")).json()); }
+
+async function uploadOne(file){
+  const ext=file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
+  if(!EXTS.includes(ext)){ $("uploadMsg").textContent=`지원하지 않는 형식입니다: ${file.name}`; return; }
+  pending.push(file.name); renderList();
+  try{
+    const r=await fetch("/api/upload?name="+encodeURIComponent(file.name),{method:"POST",body:await file.arrayBuffer()});
+    applyState(await r.json());
+  }finally{
+    pending=pending.filter(n=>n!==file.name);
+    renderList();
+  }
+}
+async function handleFiles(files){
+  $("uploadMsg").textContent="";
+  for(const f of files){ await uploadOne(f); }
+  renderList();
+}
+
+const drop=$("drop");
+drop.addEventListener("click",e=>{ if(e.target.id!=="pick") $("file").click(); });
+$("pick").addEventListener("click",e=>{ e.stopPropagation(); $("file").click(); });
+$("file").addEventListener("change",e=>{ handleFiles([...e.target.files]); e.target.value=""; });
+["dragenter","dragover"].forEach(t=>drop.addEventListener(t,e=>{ e.preventDefault(); drop.classList.add("over"); }));
+["dragleave","drop"].forEach(t=>drop.addEventListener(t,e=>{ e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop",e=>{ handleFiles([...e.dataTransfer.files]); });
+document.addEventListener("dragover",e=>e.preventDefault());
+document.addEventListener("drop",e=>e.preventDefault());
+
+$("list").addEventListener("click",async e=>{
+  const pv=e.target.dataset.pv, rm=e.target.dataset.rm, sup=e.target.dataset.sup, supsave=e.target.dataset.supsave;
+  if(pv!==undefined){ const box=document.querySelector(`[data-pvbox="${pv}"]`); box.hidden=!box.hidden; box.hidden?open.pv.delete(pv):open.pv.add(pv); }
+  if(sup!==undefined){ const box=document.querySelector(`[data-supbox="${sup}"]`); box.hidden=!box.hidden; box.hidden?open.sup.delete(sup):open.sup.add(sup); }
+  if(supsave!==undefined){
+    const text=document.querySelector(`[data-suptext="${supsave}"]`).value;
+    applyState(await (await fetch("/api/supplement?id="+supsave,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text})})).json());
+  }
+  if(rm!==undefined){ applyState(await (await fetch("/api/remove?id="+rm,{method:"POST"})).json()); }
+});
+$("list").addEventListener("change",async e=>{
+  const id=e.target.dataset.assign; if(id===undefined) return;
+  applyState(await (await fetch(`/api/assign?id=${id}&pid=${encodeURIComponent(e.target.value)}`,{method:"POST"})).json());
+});
+$("clear").addEventListener("click",async()=>{ applyState(await (await fetch("/api/clear",{method:"POST"})).json()); });
+$("saveCfg").addEventListener("click",async()=>{
+  const data={};
+  document.querySelectorAll("#cfg input").forEach(i=>data[i.dataset.k]=i.value);
+  applyState(await (await fetch("/api/config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)})).json());
+  $("cfgMsg").textContent="저장했습니다.";
+});
+$("export").addEventListener("click",async()=>{
+  $("exportMsg").textContent="만드는 중입니다... (PDF를 함께 만들면 조금 더 걸립니다)";
+  const pdf=$("pdfChk").checked;
+  const res=await (await fetch("/api/export",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pdf})})).json();
+  $("exportMsg").textContent=`${res.count}개 노트를 만들었습니다.${res.check?` 과제 확인 필요 ${res.check}개(노트와 index.csv에 표시).`:""} 위치: ${res.dir}`;
+});
+
+document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>{
+  document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("on",x===b));
+  $("tab-meet").classList.toggle("hidden",b.dataset.tab!=="meet");
+  $("tab-proj").classList.toggle("hidden",b.dataset.tab!=="proj");
+}));
+
+function fillForm(p){
+  editingId=p?p.id:"";
+  $("formTitle").textContent=p?"과제 수정":"새 과제";
+  $("p_name").value=p?p.name:"";
+  $("p_people").value=p?p.members.join("\n"):"";
+  $("p_kw").value=p?p.keywords:"";
+  $("formMsg").textContent="";
+  renderProjects();
+}
+$("newProj").addEventListener("click",()=>fillForm(null));
+$("projList").addEventListener("click",e=>{
+  const row=e.target.closest("[data-pid]"); if(!row) return;
+  fillForm(state.projects.find(p=>p.id===row.dataset.pid));
+});
+$("saveProj").addEventListener("click",async()=>{
+  const body={id:editingId, name:$("p_name").value, members_text:$("p_people").value, keywords:$("p_kw").value};
+  if(!$("p_name").value.trim()){ $("formMsg").textContent="과제명을 입력하세요."; return; }
+  const s=await (await fetch("/api/project",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})).json();
+  if(s.error){ $("formMsg").textContent=s.error; return; }
+  applyState(s);
+  fillForm(state.projects.find(p=>p.id===s.saved_id));
+  $("formMsg").textContent="저장했습니다. 회의록 탭의 과제 판정도 다시 계산했습니다.";
+});
+$("delProj").addEventListener("click",async()=>{
+  if(!editingId){ $("formMsg").textContent="삭제할 과제를 먼저 선택하세요."; return; }
+  if(!confirm("이 과제를 삭제할까요? 저장된 참여연구원 목록도 함께 지워집니다.")) return;
+  applyState(await (await fetch("/api/project/delete?id="+encodeURIComponent(editingId),{method:"POST"})).json());
+  fillForm(null);
+});
+refresh();
+</script>
+</body>
+</html>
